@@ -1,6 +1,9 @@
 # Node modules
 node_modules/
 
+#Agents
+.claude/agents/
+
 # Next.js build output
 .next/
 out/
