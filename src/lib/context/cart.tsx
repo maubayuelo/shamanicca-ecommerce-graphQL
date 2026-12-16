@@ -28,6 +28,7 @@
  */
 
 import React from 'react';
+import { trackAddToCart, trackRemoveFromCart } from '../analytics';
 
 export type CartProduct = {
   id: string;
@@ -100,8 +101,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [items]);
 
+  // Mirror of committed state so removeItem can report the removed line
+  // without firing inside a setState updater (double-invoked in strict mode).
+  const itemsRef = React.useRef(items);
+  React.useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
   const addItem: CartContextValue['addItem'] = React.useCallback((item) => {
     const key = makeKey(item.product, item.options);
+    trackAddToCart({
+      id: item.product.id,
+      name: item.product.name,
+      price: item.product.price,
+      quantity: item.qty,
+    });
     setItems((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) {
@@ -112,6 +126,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const removeItem: CartContextValue['removeItem'] = React.useCallback((key) => {
+    const removed = itemsRef.current.find((i) => i.key === key);
+    if (removed) {
+      trackRemoveFromCart({
+        id: removed.product.id,
+        name: removed.product.name,
+        price: removed.product.price,
+        quantity: removed.qty,
+      });
+    }
     setItems((prev) => prev.filter((i) => i.key !== key));
   }, []);
 
