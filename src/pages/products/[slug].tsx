@@ -64,6 +64,7 @@ import ProductStickyBar from '../../components/molecules/ProductStickyBar';
 import Breadcrumb from '../../components/molecules/Breadcrumb';
 import { useCart } from '../../lib/context/cart';
 import { useWishlist } from '../../lib/context/wishlist';
+import { trackViewItem } from '../../lib/analytics';
 import client from '../../lib/graphql/apolloClient';
 import { GET_PRODUCT_BY_SLUG, GET_PRODUCT_SLUGS, GET_PRODUCTS } from '../../lib/graphql/queries';
 import { decodeEntities } from '../../utils/html';
@@ -133,6 +134,19 @@ export default function ProductPage({ product: productProp, relatedProducts }: P
   const { toggle, isWishlisted, hydrated } = useWishlist();
   const wishlistId = String(product?.databaseId ?? product?.id ?? '');
   const wishlisted = hydrated && !!wishlistId && isWishlisted(wishlistId);
+
+  // The ref survives strict mode's effect re-run and plain re-renders, so
+  // view_item fires once per product; client navigation to another slug
+  // changes the id and fires again.
+  const viewedItemIdRef = React.useRef<number | null>(null);
+  const viewItemId = product?.databaseId;
+  const viewItemName = product?.name;
+  React.useEffect(() => {
+    if (viewItemId == null || viewItemName == null) return;
+    if (viewedItemIdRef.current === viewItemId) return;
+    viewedItemIdRef.current = viewItemId;
+    trackViewItem({ id: viewItemId, name: viewItemName, price, quantity: 1 });
+  }, [viewItemId, viewItemName, price]);
 
   // Show sticky bar when the main CTA scrolls out of view
   React.useEffect(() => {

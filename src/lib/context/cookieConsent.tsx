@@ -48,7 +48,8 @@ type ConsentContextValue = {
 // ─── Storage ─────────────────────────────────────────────────────────────────
 
 const STORAGE_KEY = 'shamanicca-cookie-consent';
-const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 1;
+export { STORAGE_KEY as CONSENT_STORAGE_KEY };
 
 const DEFAULT_CONSENT: ConsentState = {
   necessary: true,
@@ -75,6 +76,15 @@ function readStored(): ConsentState | null {
   }
 }
 
+function isStoredVersionStale(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw !== null && (JSON.parse(raw) as StoredConsent).version !== CONSENT_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 function persist(analytics: boolean) {
   const payload: StoredConsent = {
     version: CONSENT_VERSION,
@@ -82,6 +92,29 @@ function persist(analytics: boolean) {
     timestamp: new Date().toISOString(),
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
+// Mirror for master.shamanicca.com (WooCommerce checkout), which cannot read this
+// origin's localStorage. PHP reads the value, so it stays a plain string:
+// `v<CONSENT_VERSION>:<granted|denied>`. The version lets PHP reject outdated consent.
+function setConsentCookie(value: string, maxAge: number) {
+  try {
+    const { hostname } = window.location;
+    // Browsers reject a Domain the host doesn't belong to (localhost, Vercel previews).
+    const isShamanicca = hostname === 'shamanicca.com' || hostname.endsWith('.shamanicca.com');
+    const domain = isShamanicca ? '; domain=.shamanicca.com' : '';
+    document.cookie = `shamanicca_consent=${value}; path=/${domain}; SameSite=Lax; max-age=${maxAge}`;
+  } catch {
+    // document.cookie can throw (e.g. sandboxed iframes); localStorage remains the source of truth.
+  }
+}
+
+function writeConsentCookie(analytics: boolean) {
+  setConsentCookie(`v${CONSENT_VERSION}:${analytics ? 'granted' : 'denied'}`, 31536000);
+}
+
+function clearConsentCookie() {
+  setConsentCookie('', 0);
 }
 
 // ─── GA Consent Mode v2 ───────────────────────────────────────────────────────
@@ -112,7 +145,10 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
     const stored = readStored();
     if (stored) {
       setConsent(stored);
+      writeConsentCookie(stored.analytics);
       pushGtagConsent(stored.analytics);
+    } else if (isStoredVersionStale()) {
+      clearConsentCookie();
     }
   }, []);
 
@@ -120,6 +156,7 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
     const next: ConsentState = { necessary: true, analytics: true, decided: true };
     setConsent(next);
     persist(true);
+    writeConsentCookie(true);
     pushGtagConsent(true);
   }, []);
 
@@ -127,6 +164,7 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
     const next: ConsentState = { necessary: true, analytics: false, decided: true };
     setConsent(next);
     persist(false);
+    writeConsentCookie(false);
     pushGtagConsent(false);
   }, []);
 

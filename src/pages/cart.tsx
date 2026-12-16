@@ -43,6 +43,7 @@ import Header from '../components/organisms/Header';
 import Footer from '../components/organisms/Footer';
 import SeoHead from '../components/atoms/SeoHead';
 import { useCart } from '../lib/context/cart';
+import { trackBeginCheckout } from '../lib/analytics';
 
 export default function CartPage() {
   const { items, removeItem, updateQty, hydrated: hasHydrated } = useCart();
@@ -66,6 +67,15 @@ export default function CartPage() {
       })
       .join(',');
 
+    trackBeginCheckout(
+      items.map((i) => ({
+        id: i.product.id,
+        name: i.product.name,
+        price: i.product.price,
+        quantity: i.qty,
+      })),
+      subtotal,
+    );
     window.location.href = `${WC_BASE}/?headless_checkout=1&items=${itemsParam}`;
   };
 
